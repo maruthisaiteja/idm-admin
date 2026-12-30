@@ -1,0 +1,487 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-1.1.x", "debian-openssl-3.0.x", "rhel-openssl-1.0.x", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Note: String fields are used instead of native enums so the schema runs identically
+// on SQLite (local zero-config) and PostgreSQL/Supabase (production migration).
+// All domain values are strictly validated with Zod + TypeScript unions in src/lib/types.ts.
+
+model User {
+  id                 String   @id @default(cuid())
+  empCode            String   @unique
+  name               String
+  email              String   @unique
+  phone              String?
+  whatsappPhone      String?
+  passwordHash       String
+  role               String   @default("EMPLOYEE") // ADMIN | FOUNDER | MANAGER | EMPLOYEE
+  designation        String
+  department         String
+  bio                String?
+  avatarUrl          String?
+  joiningDate        String   // YYYY-MM-DD
+  employmentType     String   @default("FULL_TIME") // FULL_TIME | CONTRACT | INTERN
+  workLocation       String   @default("Shamshabad, Hyderabad")
+  monthlySalary      Float?
+  emergencyContact   String?
+  skillsJson         String   @default("[]")
+  reportingManagerId String?
+  reportingManager   User?    @relation("ManagerToReports", fields: [reportingManagerId], references: [id], onDelete: SetNull)
+  directReports      User[]   @relation("ManagerToReports")
+  isActive           Boolean  @default(true)
+  tokenVersion       Int      @default(1)
+  resetOtp           String?
+  resetExpiry        DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  attendanceRecords       Attendance[]               @relation("UserAttendance")
+  regularizedAttendances  Attendance[]               @relation("RegularizedBy")
+  regularizationRequests  AttendanceRegularization[] @relation("UserRegularizations")
+  regularizationsReviewed AttendanceRegularization[] @relation("RegularizationReviewer")
+  leaveBalances           LeaveBalance[]
+  leaveRequests           LeaveRequest[]             @relation("UserLeaves")
+  handoverLeaves          LeaveRequest[]             @relation("LeaveHandover")
+  reviewedLeaves          LeaveRequest[]             @relation("LeaveReviewer")
+  managedClients          Client[]                   @relation("ClientManager")
+  createdInvoices         Invoice[]                  @relation("InvoiceCreator")
+  createdQuotations       Quotation[]                @relation("QuotationCreator")
+  recordedPayments        Payment[]                  @relation("PaymentRecorder")
+  sentWhatsAppLogs        WhatsAppLog[]              @relation("WhatsAppSender")
+  salaryRecords           SalaryRecord[]
+  notifications           Notification[]
+
+  @@index([role])
+  @@index([department])
+  @@index([isActive])
+}
+
+model CompanySettings {
+  id                   String   @id @default("default")
+  companyName          String   @default("IDM Smart Tech")
+  tagline              String   @default("AI-Powered Digital Growth Agency")
+  email                String   @default("info@idmsmarttech.com")
+  phone                String   @default("+91 8519837818")
+  whatsappNumber       String   @default("+91 8519837818")
+  address              String   @default("First Floor, 23-98/A, beside Sri Sai Jyothsna Mess, Madhura Nagar, Shamshabad, Hyderabad, Telangana 501218, India")
+  website              String   @default("https://www.idmsmarttech.com")
+  gstin                String   @default("36AABCI4829M1Z5")
+  pan                  String   @default("AABCI4829M")
+  bankName             String   @default("HDFC Bank Ltd")
+  bankAccountNumber    String   @default("50200074829104")
+  bankIfsc             String   @default("HDFC0001842")
+  upiId                String   @default("idmsmarttech@hdfcbank")
+  invoicePrefix        String   @default("IDM/2026-27/")
+  defaultGstRate       Float    @default(18)
+  officeStartTime      String   @default("09:30")
+  officeEndTime        String   @default("18:30")
+  gracePeriodMins      Int      @default(15)
+  halfDayHours         Float    @default(4.5)
+  fullDayHours         Float    @default(8.0)
+  weeklyOffDaysJson    String   @default("[0]") // 0 = Sunday, 6 = Saturday
+  alternateSaturdayOff Boolean  @default(false)
+  annualCL             Int      @default(12)
+  annualSL             Int      @default(10)
+  annualEL             Int      @default(15)
+  annualWFH            Int      @default(12)
+  whatsappProvider     String   @default("SIMULATION") // SIMULATION | META_CLOUD | TWILIO
+  whatsappAutoEnabled  Boolean  @default(true)
+  updatedAt            DateTime @updatedAt
+}
+
+model RolePermission {
+  id            String  @id @default(cuid())
+  role          String  // FOUNDER | MANAGER | EMPLOYEE (ADMIN always has all)
+  permissionKey String
+  allowed       Boolean @default(false)
+
+  @@unique([role, permissionKey])
+  @@index([role])
+}
+
+model Holiday {
+  id            String   @id @default(cuid())
+  dateKey       String   @unique // YYYY-MM-DD
+  name          String
+  type          String   @default("NATIONAL") // NATIONAL | REGIONAL | COMPANY | CUSTOM | OPTIONAL
+  description   String?
+  isActive      Boolean  @default(true)
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime @default(now())
+
+  @@index([dateKey])
+}
+
+model Attendance {
+  id                   String        @id @default(cuid())
+  userId               String
+  user                 User          @relation("UserAttendance", fields: [userId], references: [id], onDelete: Cascade)
+  dateKey              String        // YYYY-MM-DD (IST)
+  status               String        // PRESENT | LATE | HALF_DAY | ON_LEAVE | ABSENT | HOLIDAY | WEEK_OFF
+  checkInTime          DateTime?
+  checkOutTime         DateTime?
+  workMinutes          Int           @default(0)
+  workMode             String        @default("OFFICE") // OFFICE | WFH | CLIENT_SITE
+  isLate               Boolean       @default(false)
+  lateByMinutes        Int           @default(0)
+  note                 String?
+  ipAddress            String?
+  isRegularized        Boolean       @default(false)
+  regularizedById      String?
+  regularizedBy        User?         @relation("RegularizedBy", fields: [regularizedById], references: [id], onDelete: SetNull)
+  regularizationReason String?
+  leaveRequestId       String?
+  leaveRequest         LeaveRequest? @relation(fields: [leaveRequestId], references: [id], onDelete: SetNull)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  @@unique([userId, dateKey])
+  @@index([dateKey])
+  @@index([userId, dateKey])
+  @@index([status])
+}
+
+model AttendanceRegularization {
+  id                String    @id @default(cuid())
+  userId            String
+  user              User      @relation("UserRegularizations", fields: [userId], references: [id], onDelete: Cascade)
+  dateKey           String    // YYYY-MM-DD
+  requestedStatus   String    @default("PRESENT") // PRESENT | HALF_DAY | WFH
+  requestedCheckIn  String?   // HH:mm
+  requestedCheckOut String?   // HH:mm
+  reason            String
+  status            String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  reviewedById      String?
+  reviewedBy        User?     @relation("RegularizationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewRemarks     String?
+  reviewedAt        DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([userId])
+  @@index([status])
+}
+
+model LeaveBalance {
+  id        String @id @default(cuid())
+  userId    String
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  year      Int
+  leaveType String // CL | SL | EL | WFH | COMP_OFF | LOP
+  allocated Float
+  used      Float  @default(0)
+
+  @@unique([userId, year, leaveType])
+  @@index([userId, year])
+}
+
+model LeaveRequest {
+  id               String       @id @default(cuid())
+  userId           String
+  user             User         @relation("UserLeaves", fields: [userId], references: [id], onDelete: Cascade)
+  leaveType        String       // CL | SL | EL | WFH | COMP_OFF | LOP
+  fromDate         String       // YYYY-MM-DD
+  toDate           String       // YYYY-MM-DD
+  dayType          String       @default("FULL_DAY") // FULL_DAY | FIRST_HALF | SECOND_HALF
+  totalDays        Float
+  reasonCategory   String       @default("PERSONAL") // PERSONAL | MEDICAL | FAMILY | EMERGENCY | WORK_REMOTE | OTHER
+  reason           String
+  handoverToId     String?
+  handoverTo       User?        @relation("LeaveHandover", fields: [handoverToId], references: [id], onDelete: SetNull)
+  emergencyContact String?
+  status           String       @default("PENDING") // PENDING | APPROVED | REJECTED | CANCELLED
+  reviewedById     String?
+  reviewedBy       User?        @relation("LeaveReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewRemarks    String?
+  reviewedAt       DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  attendanceDays Attendance[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([fromDate, toDate])
+}
+
+model Client {
+  id               String        @id @default(cuid())
+  clientCode       String        @unique
+  name             String
+  contactPerson    String?
+  email            String?
+  phone            String
+  alternatePhone   String?
+  whatsappNumber   String?
+  dueDay           Int?          // Recurring monthly billing day (1-31)
+  category         String        // Healthcare | Real Estate | Retail & Commerce | Technology & Services | Hospitality & Food | Education
+  location         String?
+  gstin            String?
+  servicesJson     String        @default("[]")
+  billingCycle     String        @default("MONTHLY") // MONTHLY | QUARTERLY | ONE_TIME
+  monthlyRetainer  Float         @default(0)
+  status           String        @default("ACTIVE") // ACTIVE | PAUSED | CHURNED
+  accountManagerId String?
+  accountManager   User?         @relation("ClientManager", fields: [accountManagerId], references: [id], onDelete: SetNull)
+  nextRenewalDate  String?       // YYYY-MM-DD
+  notes            String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  invoices     Invoice[]
+  quotations   Quotation[]
+  whatsappLogs WhatsAppLog[]
+
+  @@index([status])
+  @@index([category])
+}
+
+model Invoice {
+  id            String        @id @default(cuid())
+  invoiceNumber String        @unique
+  clientId      String
+  client        Client        @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  issueDate     String        // YYYY-MM-DD
+  dueDate       String        // YYYY-MM-DD
+  subtotal      Float
+  discount      Float         @default(0)
+  gstRate       Float         @default(18)
+  gstAmount     Float
+  totalAmount   Float
+  paidAmount    Float         @default(0)
+  balanceDue    Float
+  status        String        @default("SENT") // DRAFT | SENT | PARTIAL | PAID | OVERDUE | CANCELLED
+  notes         String?
+  createdById   String?
+  createdBy     User?         @relation("InvoiceCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  items        InvoiceItem[]
+  payments     Payment[]
+  whatsappLogs WhatsAppLog[]
+
+  @@index([clientId])
+  @@index([status])
+  @@index([dueDate])
+  @@index([issueDate])
+  @@index([status, dueDate])
+}
+
+model InvoiceItem {
+  id          String  @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description String
+  quantity    Float   @default(1)
+  unitPrice   Float
+  amount      Float
+
+  @@index([invoiceId])
+}
+
+model Payment {
+  id              String   @id @default(cuid())
+  receiptNumber   String?  @unique
+  invoiceId       String
+  invoice         Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount          Float
+  paymentDate     String   // YYYY-MM-DD
+  method          String   @default("UPI") // UPI | NEFT_RTGS | BANK_TRANSFER | CARD | CASH | CHEQUE
+  referenceNumber String?
+  notes           String?
+  recordedById    String?
+  recordedBy      User?    @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt       DateTime @default(now())
+
+  @@index([invoiceId])
+  @@index([paymentDate])
+  @@index([method])
+}
+
+model WhatsAppTemplate {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  category      String   // PAYMENT_REMINDER | OVERDUE_ALERT | RENEWAL | RECEIPT | GENERAL
+  body          String
+  variablesJson String   @default("[]")
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  rules WhatsAppRule[]
+  logs  WhatsAppLog[]
+}
+
+model WhatsAppRule {
+  id          String           @id @default(cuid())
+  name        String
+  triggerType String           // BEFORE_DUE | ON_DUE | AFTER_DUE | RENEWAL_UPCOMING
+  daysOffset  Int              // e.g., -3 (3 days before), 0 (on due), 3 (3 days after)
+  templateId  String
+  template    WhatsAppTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  isActive    Boolean          @default(true)
+  lastRunAt   DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  logs WhatsAppLog[]
+}
+
+model WhatsAppLog {
+  id                String            @id @default(cuid())
+  clientId          String?
+  client            Client?           @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  invoiceId         String?
+  invoice           Invoice?          @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  ruleId            String?
+  rule              WhatsAppRule?     @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  templateId        String?
+  template          WhatsAppTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  recipientPhone    String
+  recipientName     String
+  messageBody       String
+  provider          String            @default("SIMULATION") // SIMULATION | META_CLOUD | TWILIO | CLICK_TO_CHAT
+  status            String            @default("SIMULATED") // SENT | SIMULATED | FAILED | OPENED
+  externalMessageId String?
+  errorMessage      String?
+  sentById          String?
+  sentBy            User?             @relation("WhatsAppSender", fields: [sentById], references: [id], onDelete: SetNull)
+  sentAt            DateTime          @default(now())
+
+  @@index([clientId])
+  @@index([invoiceId])
+  @@index([ruleId, invoiceId])
+  @@index([sentAt])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   @default("INFO") // INFO | LEAVE | ATTENDANCE | INVOICE | WHATSAPP | SYSTEM
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String?
+  actorName   String
+  actorRole   String
+  action      String
+  entityType  String
+  entityId    String?
+  detailsJson String?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  @@index([entityType])
+  @@index([createdAt])
+  @@index([actorId])
+}
+
+model QuotationTemplate {
+  id                 String   @id @default(cuid())
+  name               String   @unique
+  category           String   @default("SEO")
+  defaultTitle       String
+  itemsJson          String   @default("[]")
+  scopeNotes         String?
+  termsAndConditions String?
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model Quotation {
+  id                 String          @id @default(cuid())
+  quoteNumber        String          @unique
+  clientId           String?
+  client             Client?         @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  prospectName       String
+  prospectPhone      String?
+  prospectEmail      String?
+  prospectLocation   String?
+  title              String
+  issueDate          String          // YYYY-MM-DD
+  validUntil         String          // YYYY-MM-DD
+  subtotal           Float
+  discount           Float           @default(0)
+  gstRate            Float           @default(0)
+  gstAmount          Float
+  totalAmount        Float
+  status             String          @default("DRAFT") // DRAFT | SENT | ACCEPTED | REJECTED | EXPIRED | CONVERTED
+  scopeNotes         String?
+  termsAndConditions String?
+  convertedInvoiceId String?
+  createdById        String?
+  createdBy          User?           @relation("QuotationCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  items QuotationItem[]
+
+  @@index([clientId])
+  @@index([status])
+  @@index([issueDate])
+}
+
+model QuotationItem {
+  id           String    @id @default(cuid())
+  quotationId  String
+  quotation    Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  serviceName  String
+  deliverables String?
+  quantity     Float     @default(1)
+  unitPrice    Float
+  amount       Float
+
+  @@index([quotationId])
+}
+
+model OfficeExpense {
+  id        String   @id @default(cuid())
+  monthKey  String   // YYYY-MM
+  category  String   // RENT | UTILITY | SOFTWARE | MARKETING | OTHER
+  title     String
+  amount    Float
+  status    String   @default("PAID") // PAID | DUE
+  notes     String?
+  createdAt DateTime @default(now())
+
+  @@index([monthKey])
+  @@index([category])
+  @@index([status])
+}
+
+model SalaryRecord {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  monthKey      String   // YYYY-MM
+  baseSalary    Float    @default(0)
+  paidAmount    Float    @default(0)
+  dueAmount     Float    @default(0)
+  status        String   @default("PENDING") // PENDING | PARTIAL | PAID
+  paidDate      String?  // YYYY-MM-DD
+  paymentMethod String?  // UPI | NEFT_RTGS | BANK_TRANSFER | CASH
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([userId, monthKey])
+  @@index([monthKey])
+  @@index([status])
+}

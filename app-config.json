@@ -1,0 +1,15 @@
+{
+  "command": "npm start",
+  "build_path": ".",
+  "stack": "node20",
+  "env_variables": {
+    "NODE_ENV": "production",
+    "ENABLE_INTERNAL_CRON": "true",
+    "AUTO_DB_SYNC": "true",
+    "AUTO_SEED_ON_EMPTY": "true"
+  },
+  "memory": 1024,
+  "scripts": {
+    "build": "npm run build"
+  }
+}

@@ -1,0 +1,17 @@
+node_modules/
+.next/
+out/
+dist/
+.catalyst/
+catalyst-debug.log
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+prisma/*.db*
+.env
+.env.*
+!.env.example
+npm-debug.log*
+tsconfig.tsbuildinfo
+next-env.d.ts

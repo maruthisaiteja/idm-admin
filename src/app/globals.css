@@ -1,0 +1,146 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-plus-jakarta), var(--font-inter), ui-sans-serif, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+
+  --color-navy-950: #02132b;
+  --color-navy-900: #041e42;
+  --color-navy-800: #092c5c;
+  --color-navy-700: #0f3460;
+  --color-navy-100: #e8eef6;
+  --color-navy-50: #f3f6fb;
+
+  --color-gold-500: #ffd100;
+  --color-gold-600: #e5bc00;
+  --color-gold-ink: #8a6400;
+  --color-gold-soft: #fff9d6;
+
+  --color-canvas: #f7f6f2;
+  --color-surface: #ffffff;
+  --color-line: #e6e4dd;
+  --color-line-strong: #d6d3c9;
+  --color-ink: #111827;
+  --color-ink-muted: #525c6c;
+  --color-whatsapp: #16a34a;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  background-color: #f7f6f2;
+  color: #111827;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background-color: #ffd100;
+  color: #041e42;
+}
+
+:focus-visible {
+  outline: 2px solid #041e42;
+  outline-offset: 2px;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-plus-jakarta), var(--font-inter), sans-serif;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Layered subtle surface elevation */
+.card-surface {
+  background-color: #ffffff;
+  border: 1px solid #e6e4dd;
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(4, 30, 66, 0.04), 0 4px 12px -4px rgba(4, 30, 66, 0.04);
+}
+
+.card-interactive {
+  background-color: #ffffff;
+  border: 1px solid #e6e4dd;
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(4, 30, 66, 0.04);
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.card-interactive:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 16px -4px rgba(4, 30, 66, 0.08);
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #d1cfc7;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #a8a498;
+}
+
+/* Shimmer skeleton */
+@keyframes idm-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, #eeece6 25%, #f5f4f0 50%, #eeece6 75%);
+  background-size: 200% 100%;
+  animation: idm-shimmer 1.4s ease-in-out infinite;
+  border-radius: 8px;
+}
+
+/* Print Styles for Official Tax Invoices */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
