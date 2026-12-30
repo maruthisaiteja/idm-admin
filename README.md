@@ -5,7 +5,7 @@ Full-stack company operations and accounts ERP built for **IDM Smart Tech** (Sha
 ## Tech Stack
 - **Framework**: Next.js 16 (App Router, `src/proxy.ts` Edge JWT middleware) + React 19 + TypeScript 5
 - **Styling**: Tailwind CSS v4 (IDM Deep Navy `#041E42`, Solar Gold `#FFD100`, Warm Alabaster `#F7F6F2`)
-- **Database**: Prisma 6 ORM (SQLite local dev, PostgreSQL/Supabase production-ready)
+- **Database**: Prisma 6 ORM + PostgreSQL (Supabase / Neon ready for persistent serverless hosting on Zoho Catalyst Slate)
 - **Charts & Validation**: Recharts 3, Zod 4, Lucide React
 - **Security**: Employee ID + bcrypt (cost 12) auth, HttpOnly SameSite=Lax HS256 JWTs with DB `tokenVersion` revocation, fail-closed production secret enforcement, dynamic RBAC permissions, rate limiting, ACID transactions, CSV formula-injection neutralization, CSP & HSTS headers, and full audit logging.
 
@@ -32,5 +32,5 @@ npx prisma db seed
 npm run dev
 ```
 
-## Live Deployment (Zoho Catalyst AppSail)
-See [DEPLOYMENT_CATALYST.md](./DEPLOYMENT_CATALYST.md) for full GitHub auto-deploy setup, environment variables, health checks (`/api/health`), and PostgreSQL persistence guidance.
+## Live Deployment (Zoho Catalyst Slate / AppSail)
+See [DEPLOYMENT_CATALYST.md](./DEPLOYMENT_CATALYST.md) for Zoho Catalyst Slate GitHub auto-deploy setup, required PostgreSQL & security environment variables, health checks (`/api/health`), and Catalyst Job Scheduling.

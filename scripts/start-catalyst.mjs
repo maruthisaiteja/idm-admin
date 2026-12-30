@@ -10,23 +10,25 @@ const port = String(process.env.X_ZOHO_CATALYST_LISTEN_PORT || process.env.PORT 
 const host = process.env.HOST || "0.0.0.0";
 const isWindows = process.platform === "win32";
 
-// Ensure a default SQLite URL if DATABASE_URL is not configured yet
-// Note: Prisma resolves relative SQLite paths relative to prisma/schema.prisma -> prisma/dev.db
-if (!process.env.DATABASE_URL?.trim()) {
-  process.env.DATABASE_URL = "file:./dev.db";
-  console.log("[IDM Catalyst Boot] DATABASE_URL not set — defaulting to file:./dev.db (prisma/dev.db)");
+function sanitizeUrl(raw) {
+  if (!raw) return "";
+  let url = raw.trim().replace(/^(DATABASE_URL|DIRECT_URL)\s*=\s*/i, "").replace(/^["'`]|["'`]$/g, "").trim();
+  if (url.startsWith("ostgresql://") || url.startsWith("ostgres://")) {
+    url = `p${url}`;
+  }
+  return url;
 }
 
-function runLocalBin(binName, args) {
+function runLocalBin(binName, args, extraEnv = {}) {
   const ext = isWindows ? ".cmd" : "";
   const binPath = path.join(rootDir, "node_modules", ".bin", `${binName}${ext}`);
   if (!fs.existsSync(binPath)) {
-    console.warn(`[IDM Catalyst Boot] Binary not found: ${binPath}`);
+    console.warn(`[IDM Boot] Binary not found: ${binPath}`);
     return false;
   }
   const res = spawnSync(binPath, args, {
     cwd: rootDir,
-    env: process.env,
+    env: { ...process.env, ...extraEnv },
     stdio: "inherit",
     shell: isWindows,
   });
@@ -34,32 +36,40 @@ function runLocalBin(binName, args) {
 }
 
 async function bootstrapDatabase() {
+  const dbUrl = sanitizeUrl(process.env.DIRECT_URL || process.env.DATABASE_URL || "");
+  if (!/^postgres(ql)?:\/\//i.test(dbUrl)) {
+    console.warn(
+      "[IDM Boot] DATABASE_URL is not configured with a PostgreSQL connection string (postgresql://...). Database-backed routes require PostgreSQL."
+    );
+    return;
+  }
+
   if (process.env.AUTO_DB_SYNC !== "false") {
-    console.log("[IDM Catalyst Boot] Syncing Prisma schema...");
-    const ok = runLocalBin("prisma", ["db", "push", "--skip-generate"]);
+    console.log("[IDM Boot] Syncing Prisma PostgreSQL schema...");
+    const ok = runLocalBin("prisma", ["db", "push", "--skip-generate"], { DATABASE_URL: dbUrl });
     if (!ok) {
-      console.error("[IDM Catalyst Boot] Warning: prisma db push returned non-zero status.");
+      console.error("[IDM Boot] Warning: prisma db push returned non-zero status.");
     }
   }
 
   if (process.env.AUTO_SEED_ON_EMPTY !== "false") {
     try {
       const { PrismaClient } = await import("@prisma/client");
-      const prisma = new PrismaClient();
+      const prisma = new PrismaClient({ datasources: { db: { url: dbUrl } } });
       const userCount = await prisma.user.count();
       await prisma.$disconnect();
 
       if (userCount === 0) {
-        console.log("[IDM Catalyst Boot] Empty database detected — running initial real-data seed...");
-        const seeded = runLocalBin("tsx", ["prisma/seed.ts"]);
+        console.log("[IDM Boot] Empty PostgreSQL database detected — running initial real-data seed...");
+        const seeded = runLocalBin("tsx", ["prisma/seed.ts"], { DATABASE_URL: dbUrl });
         if (!seeded) {
-          console.error("[IDM Catalyst Boot] Warning: prisma/seed.ts returned non-zero status.");
+          console.error("[IDM Boot] Warning: prisma/seed.ts returned non-zero status.");
         }
       } else {
-        console.log(`[IDM Catalyst Boot] Database ready (${userCount} user accounts found).`);
+        console.log(`[IDM Boot] Database ready (${userCount} user accounts found).`);
       }
     } catch (err) {
-      console.error("[IDM Catalyst Boot] Database readiness check skipped:", err?.message || err);
+      console.error("[IDM Boot] Database readiness check skipped:", err?.message || err);
     }
   }
 }
@@ -68,7 +78,7 @@ async function startServer() {
   await bootstrapDatabase();
 
   const nextBin = path.join(rootDir, "node_modules", "next", "dist", "bin", "next");
-  console.log(`[IDM Catalyst Boot] Starting Next.js production server on http://${host}:${port}`);
+  console.log(`[IDM Boot] Starting Next.js production server on http://${host}:${port}`);
 
   const child = spawn(process.execPath, [nextBin, "start", "-H", host, "-p", port], {
     cwd: rootDir,
@@ -80,7 +90,7 @@ async function startServer() {
   });
 
   const shutdown = (signal) => {
-    console.log(`[IDM Catalyst Boot] Received ${signal}, shutting down cleanly...`);
+    console.log(`[IDM Boot] Received ${signal}, shutting down cleanly...`);
     if (!child.killed) {
       child.kill(signal);
     }
@@ -99,6 +109,6 @@ async function startServer() {
 }
 
 startServer().catch((err) => {
-  console.error("[IDM Catalyst Boot] Fatal startup error:", err);
+  console.error("[IDM Boot] Fatal startup error:", err);
   process.exit(1);
 });

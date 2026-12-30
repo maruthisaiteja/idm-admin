@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "next dev",
     "postinstall": "prisma generate",
-    "build": "prisma generate && next build",
+    "build": "node scripts/build-catalyst.mjs",
     "start": "node scripts/start-catalyst.mjs",
     "start:raw": "next start",
     "lint": "eslint",
@@ -23,7 +23,7 @@
     "date-fns": "^4.1.0",
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^1.14.0",
-    "next": "^16.2.4",
+    "next": "16.2.4",
     "node-cron": "^4.2.1",
     "nodemailer": "^8.0.7",
     "prisma": "^6.2.1",
@@ -45,7 +45,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "^16.2.4",
+    "eslint-config-next": "16.2.4",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

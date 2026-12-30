@@ -1,65 +1,69 @@
-# Deploying IDM Smart Tech ERP to Zoho Catalyst AppSail
+# Deploying IDM Smart Tech ERP on Zoho Catalyst
 
-This repository is pre-configured for **GitHub-connected live deployment on Zoho Catalyst AppSail** (`app-config.json`, `scripts/start-catalyst.mjs`, Linux Prisma `binaryTargets`, and `/api/health`).
-
-## 1. Connect GitHub Repo in Zoho Catalyst
-
-1. Open the **Zoho Catalyst Console** → select your project → **AppSail** → **Create Service**.
-2. Choose **Connect from GitHub** and select:
-   - **Repository**: `https://github.com/maruthisaiteja/idm-admin`
-   - **Branch**: `main`
-3. Configure the AppSail service:
-   - **Stack**: `Node.js 20`
-   - **Build Path**: `.`
-   - **Build Command**: `npm run build`
-   - **Start Command**: `npm start`
-   - **Memory**: `1024 MB` (recommended for Next.js 16 + Recharts + Prisma)
-   - **Health Check Path**: `/api/health`
-
-`scripts/start-catalyst.mjs` automatically binds Next.js to `0.0.0.0` on `X_ZOHO_CATALYST_LISTEN_PORT` (falling back to `PORT` or `9000`).
+This repository is configured for **Zoho Catalyst Slate** (primary serverless Next.js hosting with persistent **PostgreSQL**) and also retains compatibility with **Zoho Catalyst AppSail**.
 
 ---
 
-## 2. Required Environment Variables
+## Primary: Zoho Catalyst Slate (GitHub Auto-Deploy)
 
-Add these in **AppSail → Service → Settings → Environment Variables**:
+> **Why Next.js is pinned to exact `16.2.4`:** Catalyst Slate's `zcatalyst-nextjs` / OpenNext `v3.9.14` bundler (`esbuild`) fails on Next.js `16.5.x`'s optional `@next/safe-image-optimization` WASM imports. Pinning `"next": "16.2.4"` keeps Slate builds green.
+
+### 1. Create a Free PostgreSQL Database (Supabase or Neon)
+Because Catalyst Slate runs serverless functions without persistent local disk, PostgreSQL is required for all data (attendance, leaves, invoices, payments, salaries, audit logs).
+
+- **Supabase** (recommended): Create a project → **Connect** → copy:
+  - `DATABASE_URL` — Transaction Pooler URI (port `6543`, `?pgbouncer=true`)
+  - `DIRECT_URL` — Direct / Session URI (port `5432`) for `prisma db push`
+- **Neon**: Create a project → copy the pooled connection string as `DATABASE_URL` (and unpooled as `DIRECT_URL`).
+
+### 2. Add Environment Variables in Catalyst Slate
+Open **Slate → `idm-admin` → Settings → Environment Variables** (App-Level) and add:
 
 | Variable | Value / Description | Required |
 |---|---|---|
+| `DATABASE_URL` | Your PostgreSQL connection string (`postgresql://...`) | **Yes** |
+| `DIRECT_URL` | Optional unpooled PostgreSQL URL (used by build-time `prisma db push`) | Recommended |
+| `JWT_SECRET` | Cryptographically random 32+ char string (app fails closed without it!) | **Yes** |
+| `CRON_SECRET` | Separate random 32+ char string for `/api/cron/whatsapp-reminders` | **Yes** |
 | `NODE_ENV` | `production` | Yes |
-| `JWT_SECRET` | Cryptographically random string (32+ chars). App fails closed if missing in production. | **Yes** |
-| `CRON_SECRET` | Separate random string (32+ chars) for `/api/cron/whatsapp-reminders` | Yes |
-| `DATABASE_URL` | Defaults to `file:./dev.db` (`prisma/dev.db`) for instant SQLite boot. Recommended: PostgreSQL URL for persistent cloud storage. | Recommended |
-| `ENABLE_INTERNAL_CRON` | `true` (runs daily WhatsApp reminder scheduler on persistent AppSail container) | Optional |
-| `AUTO_DB_SYNC` | `true` (auto-runs `prisma db push --skip-generate` on boot) | Optional |
-| `AUTO_SEED_ON_EMPTY` | `true` (auto-seeds real IDM data once when `User` table has 0 rows) | Optional |
-| `NEXT_PUBLIC_SHOW_DEMO_HINTS` | `false` (never show Employee IDs/default passwords in production) | Optional |
-| `WHATSAPP_CLOUD_PHONE_NUMBER_ID` | Meta WhatsApp Cloud API phone ID (optional) | Optional |
-| `WHATSAPP_CLOUD_ACCESS_TOKEN` | Meta WhatsApp Cloud API token (optional) | Optional |
+| `AUTO_DB_SYNC` | `true` (build automatically runs `prisma db push --skip-generate`) | Optional |
+| `AUTO_SEED_ON_EMPTY` | `true` (build seeds real IDM data **once** when `User` table has 0 rows) | Optional |
+| `NEXT_PUBLIC_SHOW_DEMO_HINTS` | `false` (hides Employee IDs/default passwords in production) | Optional |
+| `WHATSAPP_CLOUD_PHONE_NUMBER_ID` / `WHATSAPP_CLOUD_ACCESS_TOKEN` | Meta WhatsApp Cloud API (optional) | Optional |
 | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_WHATSAPP_NUMBER` | Twilio WhatsApp API (optional) | Optional |
 
-Generate strong secrets with:
+Generate strong secrets locally:
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
+### 3. Build & Deploy Settings
+- **Framework**: `Next.js`
+- **Branch**: `main` (`https://github.com/maruthisaiteja/idm-admin`)
+- **Build Command**: `npm run build` (runs `scripts/build-catalyst.mjs`: `prisma generate` → automatic PostgreSQL `prisma db push` + one-time seed if empty → `next build`)
+- **Node Runtime**: `22` (or `20+`)
+- **Memory**: `1024 MB` recommended for Deployment Configuration
+
+Click **Re-deploy** after saving the environment variables.
+
+### 4. Schedule Daily WhatsApp Reminders (Optional)
+On Catalyst Slate (serverless), `node-cron` is disabled automatically. Use **Catalyst → Job Scheduling** to hit:
+- **URL**: `https://<your-slate-domain>/api/cron/whatsapp-reminders`
+- **Method**: `POST`
+- **Header**: `Authorization: Bearer <your-CRON_SECRET>`
+- **Schedule**: Daily at `09:30 AM IST` (`04:00 UTC`)
+
 ---
 
-## 3. Data Persistence Recommendation (SQLite vs PostgreSQL)
-
-- **Instant Launch (SQLite default):** On first boot, `scripts/start-catalyst.mjs` creates the SQLite schema and seeds all real IDM Smart Tech data automatically (12 team members, 74 clients, 109 invoices, 68 payment receipts, Nov salaries & office expenses, 5 quotation templates).
-- **Important:** Zoho Catalyst AppSail container disks are **ephemeral across redeploys**. Any new attendance, payments, or invoices saved to local SQLite will reset when a new deploy replaces the container.
-- **For permanent cloud persistence across redeploys:**
-  1. Provision a free PostgreSQL database on **Supabase** or **Neon**.
-  2. Set `provider = "postgresql"` in `prisma/schema.prisma`.
-  3. Add your PostgreSQL `DATABASE_URL` (and `DIRECT_URL` if using pooler) in Catalyst Environment Variables.
-  4. Redeploy — `src/lib/prisma.ts` automatically optimizes Supabase transaction pooler connections (`pgbouncer=true`, `connection_limit=10`).
+## Alternative: Zoho Catalyst AppSail
+If you prefer a persistent Node.js container (**Serverless → Compute → AppSail**), `app-config.json` and `scripts/start-catalyst.mjs` are already included:
+- **Stack**: `Node.js 20` | **Build**: `npm run build` | **Start**: `npm start` | **Health Check**: `/api/health` | **Memory**: `1024 MB`
+- Provide the same `DATABASE_URL`, `JWT_SECRET`, and `CRON_SECRET` environment variables (and optionally `ENABLE_INTERNAL_CRON=true`).
 
 ---
 
-## 4. Post-Deployment Security Checklist
-
-1. Visit `https://<your-catalyst-domain>/api/health` and confirm `{ "status": "ok", "database": "connected" }`.
-2. Confirm `/login` does **not** display any default password hints or Employee ID directory.
-3. Log in with `IDM-000` (Admin) and `IDM-001` (Founder) and **immediately change default passwords** under **Profile → Change Password**.
-4. Verify Salary & Office Expenses (`/dashboard/salaries`) are blocked (`403`) for Employee/Manager accounts.
+## Post-Deployment Security Checklist
+1. Open `https://<your-slate-domain>/api/health` → confirm `{ "status": "ok", "database": "connected" }`.
+2. Open `/login` → confirm default password hints and Employee ID directory are **not** visible.
+3. Log in with `IDM-000` (Admin) and `IDM-001` (Founder), then immediately change the default `Idm@2026` passwords under **Profile → Change Password**.
+4. Verify `/dashboard/salaries` returns `403` for Employee/Manager accounts.
